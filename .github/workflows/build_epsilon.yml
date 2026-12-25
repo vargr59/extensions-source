@@ -40,40 +40,56 @@ jobs:
 
       - name: Make the extension repo
         run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)/apksigner"
+          export FINGERPRINT="$("$apksigner" verify --print-certs "$(ls src/fr/epsilonscan/build/outputs/apk/release/*.apk)" | grep -m1 'SHA-256 digest' | awk '{print $NF}')"
           python3 - <<'EOF'
-          import json, pathlib, shutil
+          import json, os, pathlib, shutil
           ICON = "res/mipmap-xxxhdpi/ic_launcher.png"
+          BASE = "https://raw.githubusercontent.com/vargr59/extensions-source/repo"
+          NAME, BADGE, WEBSITE = "Vargr59 extensions", "Vargr59", "https://github.com/vargr59/extensions-source"
           out = pathlib.Path("repo")
-          (out / "apk").mkdir(parents=True)
-          (out / "icon").mkdir()
-          index = []
+          for d in ("apk", "jar", "icon"):
+              (out / d).mkdir(parents=True)
+          legacy, extensions = [], []
           for info_file in sorted(pathlib.Path("src").glob("*/*/build/keiyoushi-source-info.json")):
               info = json.loads(info_file.read_text(encoding="utf-8"))
+              pkg = info["packageName"]
               apk = next((info_file.parent / "outputs/apk/release").glob("*.apk"))
+              jar = next((info_file.parent / "outputs/jar/release").glob("*.jar"))
               shutil.copy(apk, out / "apk" / apk.name)
+              shutil.copy(jar, out / "jar" / jar.name)
               icons = [pathlib.Path("src", *info["module"].split("."), ICON), pathlib.Path("core/src/main", ICON)]
               if info.get("theme"):
                   icons.insert(1, pathlib.Path("lib-multisrc", info["theme"], ICON))
-              shutil.copy(next(p for p in icons if p.is_file()), out / "icon" / f"{info['packageName']}.png")
-              index.append({
-                  "name": f"Tachiyomi: {info['name']}",
-                  "pkg": info["packageName"],
-                  "apk": apk.name,
-                  "lang": info["sources"][0]["lang"],
-                  "code": info["versionCode"],
-                  "version": info["versionName"],
-                  "nsfw": int(info["contentWarning"] != 0),
+              shutil.copy(next(p for p in icons if p.is_file()), out / "icon" / f"{pkg}.png")
+              legacy.append({
+                  "name": f"Tachiyomi: {info['name']}", "pkg": pkg, "apk": apk.name,
+                  "lang": info["sources"][0]["lang"], "code": info["versionCode"], "version": info["versionName"],
+                  "nsfw": int(info["contentWarning"] >= 2),
+                  "sources": [{"name": s["name"], "lang": s["lang"], "id": s["id"], "baseUrl": s["baseUrl"]} for s in info["sources"]],
+              })
+              # Suwayomi installs the jar when there is one: its own conversion of the apk can make classes that fail to load
+              extensions.append({
+                  "name": info["name"], "packageName": pkg,
+                  "resources": {"apkUrl": f"{BASE}/apk/{apk.name}", "iconUrl": f"{BASE}/icon/{pkg}.png", "jarUrl": f"{BASE}/jar/{jar.name}"},
+                  "extensionLib": info["extensionLib"], "versionCode": info["versionCode"], "versionName": info["versionName"],
+                  "contentWarning": ["UNSPECIFIED", "SAFE", "MIXED", "NSFW"][info["contentWarning"]],
                   "sources": [
-                      {"name": s["name"], "lang": s["lang"], "id": s["id"], "baseUrl": s["baseUrl"]}
+                      {"id": s["id"], "name": s["name"], "language": s["lang"], "homeUrl": s["baseUrl"], "mirrorUrls": s.get("mirrorUrls", [])}
                       for s in info["sources"]
                   ],
               })
-          (out / "index.min.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+          fingerprint = os.environ["FINGERPRINT"]
+          write = lambda name, data: (out / name).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+          write("index.min.json", legacy)
+          write("repo.json", {"index_v2": f"{BASE}/index.json", "meta": {"name": NAME, "shortName": BADGE, "website": WEBSITE, "signingKeyFingerprint": fingerprint}})
+          write("index.json", {
+              "name": NAME, "badgeLabel": BADGE, "signingKey": fingerprint,
+              "contact": {"website": WEBSITE, "discord": None},
+              "extensionList": {"extensions": extensions}, "extensionListUrl": None,
+          })
           EOF
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)/apksigner"
-          fingerprint="$("$apksigner" verify --print-certs "$(ls repo/apk/*.apk | head -n1)" | grep -m1 'SHA-256 digest' | awk '{print $NF}')"
-          jq -n --arg fp "$fingerprint" '{meta: {name: "Vargr59 extensions", shortName: "Vargr59", website: "https://github.com/vargr59/extensions-source", signingKeyFingerprint: $fp}}' > repo/repo.json
-          cat repo/index.min.json
+          cat repo/index.json
 
       - name: Publish the repo branch
         env:
