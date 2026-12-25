@@ -14,10 +14,7 @@
     };
     // Labels in the site's two languages
     const labels = {
-        altTitles: ['Alternative titles', 'Titres alternatifs'],
-        author: ['Author', 'Auteur'],
-        artist: ['Artist', 'Artiste', 'Dessinateur'],
-        year: ['Year', 'Année'],
+        drawnBy: ['Drawn by', 'Dessiné par'],
         rating: ['Rating', 'Note'],
         chapters: ['Chapters', 'Chapitres'],
         accountRequired: ['Account required', 'Compte requis'],
@@ -25,22 +22,47 @@
     const fields = [...main.querySelectorAll('div > span:first-child + span')];
     const field = (names) => fields.find((value) => names.includes(text(value.previousElementSibling)));
     const links = (el, selector) => (el ? [...new Set([...el.querySelectorAll(selector)].map(text).filter(Boolean))] : []);
+    const statuses = {
+        ongoing: ['ongoing', 'en cours'],
+        upcoming: ['upcoming', 'à venir'],
+        finished: ['finished', 'completed', 'terminé'],
+        dropped: ['dropped', 'abandonné'],
+        onhold: ['on hold', 'en pause'],
+    };
 
-    // Synopsis and Information tabs, above the open panel
-    const tabs = [...main.querySelectorAll('div > button:first-child + button:last-child')].find((button) =>
-        button.parentElement.nextElementSibling?.matches('p, div'),
-    );
-    const panel = tabs?.parentElement.nextElementSibling;
-    const status = panel?.querySelector('a[href*="status="]');
-    const altTitles = field(labels.altTitles);
-    const info = status
+    // Synopsis and Information tabs, above the open panel. The site draws their labels and those of the
+    // Information rows with its stylesheet, and may wrap the tab bar, so they are found by their layout alone.
+    const tabs = [...main.querySelectorAll('button:first-child + button:last-child')]
+        .map((button) => {
+            let bar = button.parentElement;
+            for (let i = 0; i < 3 && bar !== main && !bar.nextElementSibling; i++) bar = bar.parentElement;
+            return { button, panel: bar.nextElementSibling };
+        })
+        .find(({ panel }) => panel?.matches('p, div'));
+    const panel = tabs?.panel;
+    const values = panel ? [...panel.querySelectorAll(':scope > div > span:first-child + span:last-child')] : [];
+    const altTitles = values.find((value) => value.querySelector(':scope > [aria-hidden="true"]'));
+    const status = values
+        .map((value) => text(value).toLowerCase())
+        .map((value) => Object.keys(statuses).find((key) => statuses[key].includes(value)))
+        .find(Boolean);
+
+    // Credits under the title: names after a "written by" label, then after a "drawn by" one
+    const credits = { author: [], artist: [] };
+    let credit = 'author';
+    for (const el of h1.parentElement.querySelector('a[href*="search="]')?.parentElement.children ?? []) {
+        if (el.matches('a')) credits[credit].push(text(el));
+        else credit = labels.drawnBy.includes(text(el)) ? 'artist' : 'author';
+    }
+
+    const info = values.length
         ? {
               altTitles: altTitles ? [...altTitles.children].filter((span) => !span.ariaHidden).map(text) : [],
-              author: links(field(labels.author), 'a'),
-              artist: links(field(labels.artist), 'a'),
-              year: text(field(labels.year)) || null,
-              status: new URL(status.href).searchParams.get('status'),
-              genres: links(panel, 'a[href*="include_genres="]'),
+              author: [...new Set(credits.author)],
+              artist: [...new Set(credits.artist)],
+              year: values.map(text).find((value) => /^\d{4}$/.test(value)) ?? null,
+              status: status ?? null,
+              genres: links(main, 'a[href*="include_genres="]'),
           }
         : null;
 
@@ -63,9 +85,9 @@
             [...main.querySelectorAll('img')].find((img) => img.alt === text(h1))?.src ??
             main.querySelector('video[poster]')?.poster ??
             null,
-        synopsis: panel?.matches('p') ? panel.innerText.trim() : null,
+        synopsis: panel && !info ? panel.innerText.trim() || null : null,
         info,
-        infoTab: tabs && !info ? at(tabs) : null,
+        infoTab: tabs && !info ? at(tabs.button) : null,
         types: links(main, 'a[href*="include_types="]'),
         teams: links(main, 'a[href^="/team/"]'),
         rating: text(field(labels.rating)) || null,
