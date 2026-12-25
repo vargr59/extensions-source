@@ -70,14 +70,14 @@
     const rows = [...main.querySelectorAll('a[href*="/chapter/"]')].filter(
         (row) => row.children.length >= 2 && row.lastElementChild.children.length >= 2,
     );
-    let current = null;
-    for (let el = rows[0]?.parentElement; el && el !== main && !current; el = el.parentElement) {
-        current = el.querySelector('button[aria-current="page"]');
-    }
-    const page = current ? Number(text(current)) : 1;
-    let pager = current;
-    while (pager && pager !== main && pager.querySelectorAll('button').length < 2) pager = pager.parentElement;
-    const next = pager && [...pager.querySelectorAll('button')].find((button) => text(button) === String(page + 1));
+    // Chapter pager under the rows: previous, the page numbers, then next. The site draws the numbers with its
+    // stylesheet and marks the open page with one more element in its button.
+    const pager = rows[0]?.parentElement.nextElementSibling;
+    const buttons = pager ? [...pager.querySelectorAll('button')] : [];
+    const numbers = buttons.slice(1, -1);
+    const fewest = Math.min(...numbers.map((button) => button.childElementCount));
+    const page = numbers.findIndex((button) => button.childElementCount > fewest) + 1 || 1;
+    const next = buttons.length > 2 && !buttons[buttons.length - 1].disabled ? buttons[buttons.length - 1] : null;
 
     return {
         title: text(h1),
