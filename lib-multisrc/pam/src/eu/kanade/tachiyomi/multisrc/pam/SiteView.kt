@@ -140,6 +140,7 @@ internal class SiteView(
                         }
                     }
                 }
+                addJavaScriptOnEvent(asset("shadow.js"), InjectionEvent.DOCUMENT_START, "", siteOrigins)
                 addJavaScriptOnEvent(script, InjectionEvent.DOCUMENT_START, world, siteOrigins)
                 loadUrl(url)
             }

@@ -1,6 +1,24 @@
 // Where the reader's page plates are on screen and which ones it has drawn.
 (settleMs) => {
-    const section = document.querySelector('section.reader-plates');
+    // The reader sits in a shadow root of the chapter's article: its plates are the children of the element holding
+    // the most pages
+    const host = document.querySelector('main article');
+    const root = host?.shadowRoot;
+    let section = null;
+    let most = 0;
+    for (const el of root?.querySelectorAll('*') ?? []) {
+        const pages = [...el.children].filter((child) => child.matches('canvas, img') || child.querySelector('canvas, img')).length;
+        if (pages > most) {
+            section = el;
+            most = pages;
+        }
+    }
+    if (!window.pamReaderLogged && root) {
+        window.pamReaderLogged = true;
+        console.info('Pam reader: ' + root.innerHTML.replace(/\s+(class|style)="[^"]*"/g, '').replace(/src="data:[^"]*"/g, 'src="data"').slice(0, 3000));
+    }
+    // The reader draws its plates once the site's scripts have its page list
+    if (host && !section) return null;
     // No reader: the site's own check before reading, or, once the page has settled, a chapter it keeps for accounts
     if (!section) {
         const gate = { scale: devicePixelRatio, height: innerHeight, clear: [], plates: [] };
@@ -14,7 +32,9 @@
     const covered = [];
     for (let y = Math.max(0, box.top); y < Math.min(innerHeight, box.bottom); y += 8) {
         for (const x of xs) {
-            const cover = document.elementFromPoint(x, y);
+            // From the document, a point over the reader only reaches the shadow root's host
+            let cover = document.elementFromPoint(x, y);
+            if (cover === host) cover = root.elementFromPoint(x, y);
             if (!cover || section.contains(cover)) continue;
             // The covering element's own box, and at least the sampled row
             const rect = cover.getBoundingClientRect();
@@ -33,7 +53,7 @@
     for (const el of document.body.getElementsByTagName('*')) {
         const style = getComputedStyle(el);
         if (style.position !== 'fixed' && style.position !== 'sticky') continue;
-        if (!(Number(style.zIndex) > 0) || el.contains(section) || section.contains(el)) continue;
+        if (!(Number(style.zIndex) > 0) || el.contains(host)) continue;
         const rect = el.getBoundingClientRect();
         if (rect.width < 1 || rect.height < 1 || rect.right <= box.left || rect.left >= box.right) continue;
         if (rect.bottom <= 0 || rect.top >= innerHeight || !visible(el)) continue;
@@ -62,8 +82,9 @@
         clear,
         dismiss,
         plates: [...section.children].map((plate) => {
-            const canvas = plate.querySelector('canvas');
-            const rect = (canvas ?? plate).getBoundingClientRect();
+            const canvas = plate.matches('canvas') ? plate : plate.querySelector('canvas');
+            const image = canvas ? null : plate.matches('img') ? plate : plate.querySelector('img');
+            const rect = (canvas ?? image ?? plate).getBoundingClientRect();
             // The plate's own reload button after a failed page
             const button = plate.querySelector('button');
             const retry = button?.getBoundingClientRect();
@@ -72,8 +93,8 @@
                 left: rect.left,
                 width: rect.width,
                 height: rect.height,
-                drawn: Boolean(canvas && canvas.hasAttribute('width')),
-                canvasWidth: canvas ? canvas.width : 0,
+                drawn: canvas ? canvas.hasAttribute('width') : Boolean(image?.complete && image.naturalWidth),
+                canvasWidth: canvas ? canvas.width : (image?.naturalWidth ?? 0),
                 retry: retry
                     ? (() => {
                           const x = retry.left + retry.width / 2;
