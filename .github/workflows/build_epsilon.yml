@@ -1,0 +1,86 @@
+name: Build Epsilon Scan
+
+# Builds the Epsilon Scan extensions from this branch and publishes them as an extension repo on the
+# "repo" branch, for Suwayomi: https://raw.githubusercontent.com/vargr59/extensions-source/repo/index.min.json
+on:
+  push:
+    branches: [epsilon]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-epsilon
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and publish
+    if: github.repository == 'vargr59/extensions-source'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: 25
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Build extensions
+        run: ./gradlew :src:fr:epsilonscan:assembleRelease :src:fr:softepsilonscan:assembleRelease
+
+      - name: Make the extension repo
+        run: |
+          python3 - <<'EOF'
+          import json, pathlib, shutil
+          ICON = "res/mipmap-xxxhdpi/ic_launcher.png"
+          out = pathlib.Path("repo")
+          (out / "apk").mkdir(parents=True)
+          (out / "icon").mkdir()
+          index = []
+          for info_file in sorted(pathlib.Path("src").glob("*/*/build/keiyoushi-source-info.json")):
+              info = json.loads(info_file.read_text(encoding="utf-8"))
+              apk = next((info_file.parent / "outputs/apk/release").glob("*.apk"))
+              shutil.copy(apk, out / "apk" / apk.name)
+              icons = [pathlib.Path("src", *info["module"].split("."), ICON), pathlib.Path("core/src/main", ICON)]
+              if info.get("theme"):
+                  icons.insert(1, pathlib.Path("lib-multisrc", info["theme"], ICON))
+              shutil.copy(next(p for p in icons if p.is_file()), out / "icon" / f"{info['packageName']}.png")
+              index.append({
+                  "name": f"Tachiyomi: {info['name']}",
+                  "pkg": info["packageName"],
+                  "apk": apk.name,
+                  "lang": info["sources"][0]["lang"],
+                  "code": info["versionCode"],
+                  "version": info["versionName"],
+                  "nsfw": int(info["contentWarning"] != 0),
+                  "sources": [
+                      {"name": s["name"], "lang": s["lang"], "id": s["id"], "baseUrl": s["baseUrl"]}
+                      for s in info["sources"]
+                  ],
+              })
+          (out / "index.min.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+          EOF
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)/apksigner"
+          fingerprint="$("$apksigner" verify --print-certs "$(ls repo/apk/*.apk | head -n1)" | grep -m1 'SHA-256 digest' | awk '{print $NF}')"
+          jq -n --arg fp "$fingerprint" '{meta: {name: "Vargr59 extensions", shortName: "Vargr59", website: "https://github.com/vargr59/extensions-source", signingKeyFingerprint: $fp}}' > repo/repo.json
+          cat repo/index.min.json
+
+      - name: Publish the repo branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd repo
+          git init -q -b repo
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Update extensions repo"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
