@@ -42,10 +42,12 @@ internal class SiteView(
 ) {
     private val baseHttpUrl = baseUrl.toHttpUrl()
 
-    // The reader marks its pages with an image from the www host
     private val siteOrigins = setOf("${baseHttpUrl.scheme}://${baseHttpUrl.host}")
 
-    private val allowedHosts = setOf(baseHttpUrl.host, "www.${baseHttpUrl.host.removePrefix("www.")}", TURNSTILE_HOST)
+    private val siteDomain = baseHttpUrl.host.removePrefix("www.")
+
+    // The site serves its reader's script from a subdomain of its own, and its ads from another
+    private fun allowed(host: String) = host == TURNSTILE_HOST || host == siteDomain || (host.endsWith(".$siteDomain") && !host.startsWith("ads."))
 
     private val pacing = Mutex()
 
@@ -99,7 +101,7 @@ internal class SiteView(
                 interceptRequest { request ->
                     val host = request.url.host
                     when {
-                        host != null && host !in allowedHosts -> blockedResponse()
+                        host != null && !allowed(host) -> blockedResponse()
                         request.isForMainFrame && host != null && request.url.encodedPath != page -> blockedResponse()
                         else -> null
                     }
