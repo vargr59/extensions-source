@@ -41,6 +41,17 @@
                 'shadowRoot',
             );
             replace(proto, 'shadowRoot', 'get', mask(shadowRoot, getRoot));
+            const rootProto = win.ShadowRoot.prototype;
+            const getMode = getter(rootProto, 'mode');
+            const mode = getter(
+                {
+                    get mode() {
+                        return closed.has(this.host) ? 'closed' : getMode.call(this);
+                    },
+                },
+                'mode',
+            );
+            replace(rootProto, 'mode', 'get', mask(mode, getMode));
             const native = win.Function.prototype.toString;
             const { toString } = {
                 toString() {

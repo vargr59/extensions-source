@@ -37,7 +37,16 @@
         const gate = { scale: devicePixelRatio, height: innerHeight, clear: [], plates: [] };
         if (document.getElementById('captcha-container')) return { ...gate, gate: 'check' };
         const settled = performance.now() - performance.getEntriesByType('navigation')[0].loadEventEnd > settleMs;
-        return settled && document.querySelector('main') ? { ...gate, gate: 'locked' } : null;
+        if (!settled || !document.querySelector('main')) return null;
+        // Temporary: the page around where the reader should be, when giving up on it
+        const sketch = (el, depth) => {
+            const name = `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.split(' ')[0]}` : ''}${el.shadowRoot ? '#root' : ''}:${el.offsetHeight}`;
+            const inside = el.children.length && depth < 5 ? [...el.children].map((child) => sketch(child, depth + 1)).join('') : el.textContent.trim().slice(0, 24);
+            return `<${name}>${inside}</>`;
+        };
+        const reader = [...document.querySelector('main').getElementsByTagName('section')].find((el) => el.offsetHeight > 3000) ?? document.querySelector('main');
+        (sketch(reader, 0).slice(0, 3000).match(/[^]{1,250}/g) ?? []).forEach((line, i) => console.warn(`Pam locked ${i}: ${line}`));
+        return { ...gate, gate: 'locked' };
     }
     // Screen rows where nothing (an ad, a toolbar) covers the reader: the boxes of whatever sits on top of it
     const box = section.getBoundingClientRect();
