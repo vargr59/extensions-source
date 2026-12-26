@@ -1,6 +1,6 @@
 // Runs in the page's own world before its scripts. The site draws its reader in a closed shadow root, which reads from
 // another world can't enter: every root is attached open, while the page still sees its closed ones as closed. Frames
-// get the same as soon as the page reaches into them, so their untouched copies of these functions can't be used.
+// get the same as soon as they are in the page, so their untouched copies of these functions can't be used.
 (() => {
     // A frame of the page's own site is patched by the page once it reaches into it, sharing what it closed
     try {
@@ -18,6 +18,17 @@
     const getter = (object, name) => Object.getOwnPropertyDescriptor(object, name).get;
     const replace = (target, name, field, value) =>
         Object.defineProperty(target, name, { ...Object.getOwnPropertyDescriptor(target, name), [field]: value });
+    const frameWindow = getter(HTMLIFrameElement.prototype, 'contentWindow');
+    const getterSetter = (name, real, after) =>
+        Object.getOwnPropertyDescriptor(
+            {
+                set [name](value) {
+                    real.call(this, value);
+                    after.call(this);
+                },
+            },
+            name,
+        ).set;
     const patch = (win) => {
         if (!win || patched.has(win)) return;
         patched.add(win);
@@ -59,21 +70,59 @@
                 },
             };
             replace(win.Function.prototype, 'toString', 'value', mask(toString, native));
+            // The site reaches its frames through window[i] too, which no getter stands behind: every frame is patched
+            // as it lands in a document, by whatever put it there
+            const reachFrames = function () {
+                const root = (this?.startContainer ?? this)?.getRootNode?.();
+                for (const frame of root?.querySelectorAll?.('iframe') ?? []) patch(frameWindow.call(frame));
+            };
+            const wrap = (target, name, field) => {
+                const descriptor = Object.getOwnPropertyDescriptor(target, name);
+                const real = descriptor?.[field];
+                if (!real) return;
+                const fake =
+                    field === 'set'
+                        ? getterSetter(name, real, reachFrames)
+                        : {
+                              [name](...args) {
+                                  const value = real.apply(this, args);
+                                  reachFrames.call(this);
+                                  return value;
+                              },
+                          }[name];
+                Object.defineProperty(fake, 'length', { value: real.length });
+                replace(target, name, field, mask(fake, real));
+            };
+            for (const name of ['appendChild', 'insertBefore', 'replaceChild']) wrap(win.Node.prototype, name, 'value');
+            for (const name of ['append', 'prepend', 'after', 'before', 'replaceWith', 'insertAdjacentElement', 'insertAdjacentHTML', 'setHTMLUnsafe']) {
+                wrap(win.Element.prototype, name, 'value');
+            }
+            for (const name of ['innerHTML', 'outerHTML']) wrap(win.Element.prototype, name, 'set');
+            for (const name of ['after', 'before', 'replaceWith']) wrap(win.CharacterData.prototype, name, 'value');
+            for (const name of ['append', 'prepend', 'write', 'writeln']) wrap(win.Document.prototype, name, 'value');
+            wrap(win.ShadowRoot.prototype, 'innerHTML', 'set');
+            wrap(win.ShadowRoot.prototype, 'setHTMLUnsafe', 'value');
+            wrap(win.Range.prototype, 'insertNode', 'value');
             for (const frame of [win.HTMLIFrameElement, win.HTMLFrameElement]) {
-                for (const name of ['contentWindow', 'contentDocument']) {
-                    const get = getter(frame.prototype, name);
-                    const reach = getter(
-                        {
-                            get [name]() {
-                                const value = get.call(this);
-                                patch(name === 'contentWindow' ? value : value?.defaultView);
-                                return value;
+                const get = getter(frame.prototype, 'contentWindow');
+                replace(
+                    frame.prototype,
+                    'contentWindow',
+                    'get',
+                    mask(
+                        getter(
+                            {
+                                get contentWindow() {
+                                    const value = get.call(this);
+                                    patch(value);
+                                    return value;
+                                },
                             },
-                        },
-                        name,
-                    );
-                    replace(frame.prototype, name, 'get', mask(reach, get));
-                }
+                            'contentWindow',
+                        ),
+                        get,
+                    ),
+                );
             }
         } catch {
             // Another site's frame: the page can't reach into it either
