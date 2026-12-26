@@ -1,23 +1,34 @@
 // Where the reader's page plates are on screen and which ones it has drawn.
 (settleMs) => {
-    // The reader sits in a shadow root of the chapter's article: its plates are the children of the element holding
-    // the most pages
-    const host = document.querySelector('main article');
-    const root = host?.shadowRoot;
+    // The reader sits in a shadow root: its plates are the children of the element holding the most pages
+    let host = null;
+    let root = null;
     let section = null;
     let most = 0;
-    for (const el of root?.querySelectorAll('*') ?? []) {
-        const pages = [...el.children].filter((child) => child.matches('canvas, img') || child.querySelector('canvas, img')).length;
-        if (pages > most) {
-            section = el;
-            most = pages;
+    const hosts = [...document.body.getElementsByTagName('*')].filter((el) => el.shadowRoot);
+    for (const candidate of hosts) {
+        for (const el of candidate.shadowRoot.querySelectorAll('*')) {
+            const pages = [...el.children].filter((child) => child.matches('canvas, img') || child.querySelector('canvas, img')).length;
+            if (pages > most) {
+                [host, root, section, most] = [candidate, candidate.shadowRoot, el, pages];
+            }
         }
     }
-    const state = `article=${Boolean(host)} root=${Boolean(root)} plates=${most}`;
+    const article = document.querySelector('main article');
+    host ??= article;
+    root ??= host?.shadowRoot;
+    // Temporary: what the reader holds on the live site, in lines short enough for the server's log
+    const state = `article=${Boolean(article)} root=${Boolean(article?.shadowRoot)} hosts=${hosts.map((el) => el.tagName).join(',')} plates=${most}`;
     if (state !== window.pamReaderState) {
         window.pamReaderState = state;
-        const markup = root ? root.innerHTML.replace(/\s+(class|style)="[^"]*"/g, '').replace(/src="data:[^"]*"/g, 'src="data"').slice(0, 3000) : '';
-        console.info(`Pam reader: ${state} ${markup}`);
+        const tall = [...(document.querySelector('main') ?? document.body).getElementsByTagName('*')]
+            .filter((el) => el.offsetHeight > 3000)
+            .slice(-4)
+            .map((el) => `${el.tagName}.${el.className}:${el.offsetHeight}:${el.childElementCount}`)
+            .join(' ');
+        const markup = (root?.innerHTML ?? '').replace(/<(\w+)[^>]*>/g, '<$1>').slice(0, 2000);
+        const lines = [`${state} tall=${tall}`, ...(markup.match(/[^]{1,250}/g) ?? [])];
+        lines.forEach((line, i) => console.warn(`Pam reader ${i}: ${line}`));
     }
     // The reader draws its plates once the site's scripts have its page list
     if (host && !section) return null;
