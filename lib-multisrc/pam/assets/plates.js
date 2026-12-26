@@ -91,6 +91,15 @@
             if (close.contains(document.elementFromPoint(x, y))) dismiss = { x, y, clear: true };
         }
     }
+    // Temporary: the page's last requests, once a plate failed to load
+    if (!window.pamFailLogged && [...section.children].some((plate) => plate.querySelector('button'))) {
+        window.pamFailLogged = true;
+        performance
+            .getEntriesByType('resource')
+            .filter((entry) => !/ads\.|analytics|insights|tapioni/.test(entry.name))
+            .slice(-15)
+            .forEach((entry, i) => console.warn(`Pam failed ${i}: ${entry.initiatorType} ${entry.responseStatus} ${Math.round(entry.duration)}ms ${entry.name.slice(0, 200)}`));
+    }
     const clear = [];
     let from = 0;
     for (const [top, bottom] of covered.sort((a, b) => a[0] - b[0])) {

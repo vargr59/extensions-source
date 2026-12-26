@@ -100,6 +100,14 @@ internal class ChapterCapture(
             "locked" -> throw IOException(LOCKED)
         }
         if (!pageCount.isCompleted) {
+            // The first page can fail before any is drawn: reload it as a reader would
+            reader.plates.firstNotNullOfOrNull { plate -> plate.retry?.takeIf { it.clear } }?.let { retry ->
+                if (++retries > MAX_RETRIES) throw IOException("The site's reader could not load the chapter")
+                return Step.Act { done ->
+                    tap(reader.scale, retry.x, retry.y)
+                    later(RETRY_WAIT_MS, done)
+                }
+            }
             if (reader.plates.none { it.drawn }) return waitForDraw()
             pageCount.complete(reader.plates.size)
         }
