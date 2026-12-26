@@ -13,9 +13,11 @@
             most = pages;
         }
     }
-    if (!window.pamReaderLogged && root) {
-        window.pamReaderLogged = true;
-        console.info('Pam reader: ' + root.innerHTML.replace(/\s+(class|style)="[^"]*"/g, '').replace(/src="data:[^"]*"/g, 'src="data"').slice(0, 3000));
+    const state = `article=${Boolean(host)} root=${Boolean(root)} plates=${most}`;
+    if (state !== window.pamReaderState) {
+        window.pamReaderState = state;
+        const markup = root ? root.innerHTML.replace(/\s+(class|style)="[^"]*"/g, '').replace(/src="data:[^"]*"/g, 'src="data"').slice(0, 3000) : '';
+        console.info(`Pam reader: ${state} ${markup}`);
     }
     // The reader draws its plates once the site's scripts have its page list
     if (host && !section) return null;
