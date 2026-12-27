@@ -128,9 +128,9 @@ abstract class Pam :
             if (page.synopsis != null) synopsis = page.synopsis
             // Status, year and alternative titles are on the Information tab
             page.infoTab?.let { return@drive touch(page, it) }
-            if (page.info == null || !withChapters) return@drive if (page.info != null) Step.Done(page) else Step.Wait
+            if (page.info == null || !withChapters) return@drive if (page.info != null) Step.Done(page) else Step.Wait()
             if (page.chapterCount == 0) return@drive Step.Done(page)
-            val first = page.chapters.firstOrNull()?.path ?: return@drive Step.Wait
+            val first = page.chapters.firstOrNull()?.path ?: return@drive Step.Wait()
             if (first != lastFirst && page.page > tappedFor) {
                 lastFirst = first
                 tappedFor = page.page
@@ -139,7 +139,7 @@ abstract class Pam :
             when {
                 page.next != null && tappedFor == page.page -> touch(page, page.next)
                 page.next == null && tappedFor == page.page -> Step.Done(page)
-                else -> Step.Wait
+                else -> Step.Wait()
             }
         }
 

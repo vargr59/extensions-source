@@ -87,6 +87,7 @@ internal class ChapterCapture(
     private var lastSpot: Triple<Int, Int, Float>? = null
     private var stuck = 0
     private var pending: Segment? = null
+    private var extractAttempts = 0
 
     private fun WebViewScope<Unit>.step(surface: Surface, reader: ReaderPage): Step<Unit> {
         // The reader shows placeholder plates until it has the chapter's page list, and draws pages only after
@@ -95,7 +96,7 @@ internal class ChapterCapture(
             "check" -> {
                 val since = waitingSince ?: TimeSource.Monotonic.markNow().also { waitingSince = it }
                 if (since.elapsedNow() > CHECK_WAIT) throw IOException(SOLVE_IN_WEBVIEW)
-                return Step.Wait
+                return Step.Wait()
             }
             "locked" -> throw IOException(LOCKED)
         }
@@ -115,7 +116,7 @@ internal class ChapterCapture(
 
         // Paused ahead of the app; ends once it stops asking
         val idle = waitingSince ?: TimeSource.Monotonic.markNow().also { waitingSince = it }
-        if (target > wanted + PREFETCH) return if (idle.elapsedNow() > IDLE) Step.Done(Unit) else Step.Wait
+        if (target > wanted + PREFETCH) return if (idle.elapsedNow() > IDLE) Step.Done(Unit) else Step.Wait()
 
         val plate = reader.plates[target]
         val scale = reader.scale
@@ -127,7 +128,12 @@ internal class ChapterCapture(
                 later(TAP_WAIT_MS, done)
             }
         }
-        val viewRows = (reader.height * scale).toInt()
+        // Canvas data extracted by the script: save it and move to the next plate
+        plate.imageBytes?.let { bytes ->
+            extractAttempts = 0
+            finishExtracted(bytes)
+            return if (target < reader.plates.size) Step.Wait(target.toString()) else Step.Done(Unit)
+        }
         plate.retry?.takeIf { it.clear }?.let { retry ->
             if (++retries > MAX_RETRIES) throw IOException("The site's reader could not load page ${target + 1}")
             return Step.Act { done ->
@@ -139,8 +145,15 @@ internal class ChapterCapture(
             // Below the screen: bring it up, the reader draws it on the way
             if (plate.top > reader.height * 0.5f) return scroll(reader, plate, plate.top - reader.height * 0.25f)
             if (idle.elapsedNow() > DRAW_WAIT) throw IOException("The site's reader did not draw page ${target + 1}")
-            return Step.Wait
+            return Step.Wait()
         }
+        // Try extracting the canvas data via JavaScript (works in KCEF where Surface capture doesn't)
+        if (extractAttempts < MAX_EXTRACT_ATTEMPTS) {
+            extractAttempts++
+            return Step.Wait(target.toString())
+        }
+        // Extraction failed (tainted canvas on a real browser): fall back to Surface capture
+        extractAttempts = 0
         // One frame pixel per canvas pixel
         if (!resized && plate.canvasWidth != surface.width) {
             resized = true
@@ -150,6 +163,7 @@ internal class ChapterCapture(
             }
         }
 
+        val viewRows = (reader.height * scale).toInt()
         val left = (plate.left * scale).roundToInt()
         val width = (plate.width * scale).roundToInt()
         val top = (plate.top * scale).roundToInt()
@@ -180,7 +194,7 @@ internal class ChapterCapture(
             segment.bitmap.recycle()
             if (filled >= height) {
                 finishPage(page)
-                return Step.Wait
+                return Step.Wait()
             }
         }
         // Only rows nothing covers: the first missing one has to be in such a band
@@ -192,7 +206,7 @@ internal class ChapterCapture(
             if (spot == lastSpot && ++stuck > MAX_STUCK) throw IOException("The site's reader stopped scrolling at page ${target + 1}")
             if (spot != lastSpot) stuck = 0
             lastSpot = spot
-            val widest = reader.clear.maxByOrNull { it.bottom - it.top } ?: return Step.Wait
+            val widest = reader.clear.maxByOrNull { it.bottom - it.top } ?: return Step.Wait()
             return scroll(reader, plate, missing / scale - widest.top - EDGE)
         }
         val until = min(height, band.second - top)
@@ -211,7 +225,27 @@ internal class ChapterCapture(
     private fun waitForDraw(): Step<Unit> {
         val since = waitingSince ?: TimeSource.Monotonic.markNow().also { waitingSince = it }
         if (since.elapsedNow() > DRAW_WAIT) throw IOException("The site's reader did not draw the chapter")
-        return Step.Wait
+        return Step.Wait()
+    }
+
+    private fun finishExtracted(bytes: ByteArray) {
+        val index = target
+        target++
+        bitmap = null
+        filled = 0
+        pending?.bitmap?.recycle()
+        pending = null
+        waitingSince = null
+        retries = 0
+        val file = File(dir, "$index.jpg")
+        encoding += scope.launch(Dispatchers.IO) {
+            try {
+                file.writeBytes(bytes)
+                pages.getOrPut(index) { CompletableDeferred() }.complete(file)
+            } catch (e: Throwable) {
+                pages.getOrPut(index) { CompletableDeferred() }.completeExceptionally(e)
+            }
+        }
     }
 
     private fun finishPage(page: Bitmap) {
@@ -233,7 +267,7 @@ internal class ChapterCapture(
 
     /** Swipes the page up by [distance] CSS pixels (down when negative), within the widest uncovered rows over [plate]. */
     private fun WebViewScope<Unit>.scroll(reader: ReaderPage, plate: ReaderPage.Plate, distance: Float): Step<Unit> {
-        val band = reader.clear.maxByOrNull { it.bottom - it.top } ?: return Step.Wait
+        val band = reader.clear.maxByOrNull { it.bottom - it.top } ?: return Step.Wait()
         val margin = (band.bottom - band.top) * SWIPE_MARGIN
         val reach = band.bottom - band.top - 2 * margin
         val travel = distance.coerceIn(-reach, reach)
@@ -256,6 +290,7 @@ private val IDLE = 1.minutes
 private val DRAW_WAIT = 1.minutes
 private const val PREFETCH = 6
 private const val MAX_RETRIES = 2
+private const val MAX_EXTRACT_ATTEMPTS = 3
 private const val MAX_DISMISSALS = 3
 private const val TAP_WAIT_MS = 800L
 private val CHECK_WAIT = 30.seconds

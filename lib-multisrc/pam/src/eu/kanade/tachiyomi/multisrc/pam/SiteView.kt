@@ -24,7 +24,7 @@ import kotlin.time.TimeSource
 
 /** What a page reader does after looking at the page. */
 internal sealed interface Step<out T> {
-    data object Wait : Step<Nothing>
+    class Wait(val reply: String = "") : Step<Nothing>
 
     class Done<T>(val value: T) : Step<T>
 
@@ -129,7 +129,7 @@ internal class SiteView(
                             challengeSince = null
                             loaded = true
                             when (val next = step(surface!!, page.result!!)) {
-                                Step.Wait -> reply.postMessage("")
+                                is Step.Wait -> reply.postMessage(next.reply)
                                 is Step.Done -> resolve(next.value)
                                 is Step.Act -> {
                                     acting = true

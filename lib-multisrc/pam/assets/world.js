@@ -2,8 +2,9 @@
 (bridge, read) => {
     const channel = window[bridge];
     let postedAt = 0;
-    channel.onmessage = () => {
+    channel.onmessage = (event) => {
         postedAt = 0;
+        window.__pamExtract = event.data;
     };
     setInterval(() => {
         // A read whose answer never came (the app was busy, or dropped it) is posted again

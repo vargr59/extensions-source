@@ -148,23 +148,33 @@
     // Suppress retry buttons until the page has had time to auto-render after the taint check
     const loadEnd = performance.getEntriesByType('navigation')[0]?.loadEventEnd;
     const settled = loadEnd > 0 && performance.now() - loadEnd > settleMs;
+    // The Kotlin side requests extraction of a specific plate index via the bridge reply
+    const extractIndex = parseInt(window.__pamExtract);
+    function extractCanvas(c) {
+        try {
+            return c.toDataURL('image/jpeg', 0.92);
+        } catch {
+            return undefined;
+        }
+    }
     return {
         scale: devicePixelRatio,
         height: innerHeight,
         clear,
         dismiss,
-        plates: [...section.children].map((plate) => {
+        plates: [...section.children].map((plate, index) => {
             const canvas = plate.matches('canvas') ? plate : plate.querySelector('canvas');
             const image = canvas ? null : plate.matches('img') ? plate : plate.querySelector('img');
             const rect = (canvas ?? image ?? plate).getBoundingClientRect();
             const button = settled ? plate.querySelector('button') : null;
             const retry = button?.getBoundingClientRect();
+            const drawn = canvas ? canvas.hasAttribute('width') : Boolean(image?.complete && image.naturalWidth);
             return {
                 top: rect.top,
                 left: rect.left,
                 width: rect.width,
                 height: rect.height,
-                drawn: canvas ? canvas.hasAttribute('width') : Boolean(image?.complete && image.naturalWidth),
+                drawn,
                 canvasWidth: canvas ? canvas.width : (image?.naturalWidth ?? 0),
                 retry: retry
                     ? (() => {
@@ -173,6 +183,7 @@
                           return { x, y, clear: y > 0 && y < innerHeight && button.contains(document.elementFromPoint(x, y)) };
                       })()
                     : null,
+                dataUrl: drawn && canvas && index === extractIndex ? extractCanvas(canvas) : undefined,
             };
         }),
     };
