@@ -91,9 +91,19 @@
             if (close.contains(document.elementFromPoint(x, y))) dismiss = { x, y, clear: true };
         }
     }
-    // Temporary: the page's last requests, once a plate failed to load
+    // Temporary: the page's errors, its graphics, and its last requests once a plate failed to load
+    if (!window.pamErrorsLogged) {
+        window.pamErrorsLogged = true;
+        addEventListener('error', (event) => console.warn(`Pam page error: ${event.message} ${event.filename}:${event.lineno}`));
+        addEventListener('unhandledrejection', (event) => console.warn(`Pam page rejection: ${event.reason}`));
+    }
     if (!window.pamFailLogged && [...section.children].some((plate) => plate.querySelector('button'))) {
         window.pamFailLogged = true;
+        (async () => {
+            const webgl = Boolean(document.createElement('canvas').getContext('webgl2'));
+            const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().then((found) => Boolean(found), (e) => e.message) : 'none';
+            console.warn(`Pam env: webgl2=${webgl} webgpu-adapter=${adapter} workers=${typeof Worker} offscreen=${typeof OffscreenCanvas}`);
+        })();
         performance
             .getEntriesByType('resource')
             .filter((entry) => !/ads\.|analytics|insights|tapioni/.test(entry.name))

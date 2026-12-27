@@ -33,6 +33,9 @@
         if (!win || patched.has(win)) return;
         patched.add(win);
         try {
+            // Android's WebView has no WebGPU; a desktop Chromium can offer it with no adapter behind it, and the
+            // site's reader then fails to draw instead of drawing another way
+            delete win.Navigator.prototype.gpu;
             const proto = win.Element.prototype;
             const attach = proto.attachShadow;
             const getRoot = getter(proto, 'shadowRoot');
