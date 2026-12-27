@@ -145,6 +145,9 @@
         from = Math.max(from, bottom);
     }
     if (from < innerHeight) clear.push({ top: from, bottom: innerHeight });
+    // Suppress retry buttons until the page has had time to auto-render after the taint check
+    const loadEnd = performance.getEntriesByType('navigation')[0]?.loadEventEnd;
+    const settled = loadEnd > 0 && performance.now() - loadEnd > settleMs;
     return {
         scale: devicePixelRatio,
         height: innerHeight,
@@ -154,8 +157,7 @@
             const canvas = plate.matches('canvas') ? plate : plate.querySelector('canvas');
             const image = canvas ? null : plate.matches('img') ? plate : plate.querySelector('img');
             const rect = (canvas ?? image ?? plate).getBoundingClientRect();
-            // The plate's own reload button after a failed page
-            const button = plate.querySelector('button');
+            const button = settled ? plate.querySelector('button') : null;
             const retry = button?.getBoundingClientRect();
             return {
                 top: rect.top,
