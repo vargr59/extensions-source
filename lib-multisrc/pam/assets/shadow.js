@@ -148,10 +148,14 @@
             const realDrawImage = win.CanvasRenderingContext2D.prototype.drawImage;
             const { drawImage } = {
                 drawImage(source) {
-                    if (source instanceof win.HTMLImageElement && source.src) {
+                    const src = source?.src;
+                    if (typeof src === 'string' && src) {
                         try {
-                            const u = new URL(source.src, win.location.href);
-                            if (u.origin !== pageOrigin) taintedCanvases.add(this.canvas);
+                            const u = new URL(src, win.location.href);
+                            if (u.origin !== pageOrigin) {
+                                taintedCanvases.add(this.canvas);
+                                console.warn('Pam taint-mark: ' + u.origin);
+                            }
                         } catch {}
                     }
                     return realDrawImage.apply(this, arguments);
@@ -169,7 +173,10 @@
             const realGetImageData = win.CanvasRenderingContext2D.prototype.getImageData;
             const { getImageData } = {
                 getImageData() {
-                    if (taintedCanvases.has(this.canvas)) throw taintError('getImageData', 'CanvasRenderingContext2D');
+                    if (taintedCanvases.has(this.canvas)) {
+                        console.warn('Pam taint-block: getImageData');
+                        throw taintError('getImageData', 'CanvasRenderingContext2D');
+                    }
                     return realGetImageData.apply(this, arguments);
                 },
             };
