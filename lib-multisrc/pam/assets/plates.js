@@ -103,6 +103,20 @@
             const webgl = Boolean(document.createElement('canvas').getContext('webgl2'));
             const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().then((found) => Boolean(found), (e) => e.message) : 'none';
             console.warn(`Pam env: webgl2=${webgl} webgpu-adapter=${adapter} workers=${typeof Worker} offscreen=${typeof OffscreenCanvas}`);
+            const video = {};
+            for (const codec of ['avc1.42E01E', 'hev1.1.6.L93.B0', 'vp09.00.10.08', 'av01.0.04M.08']) {
+                const decoder = await globalThis.VideoDecoder?.isConfigSupported({ codec }).then((r) => r.supported, () => 'error');
+                video[codec] = `${decoder}/${globalThis.MediaSource?.isTypeSupported(`video/mp4; codecs="${codec}"`)}`;
+            }
+            const image = {};
+            for (const type of ['image/avif', 'image/webp', 'image/jxl', 'image/jpeg', 'image/png']) {
+                image[type] = await globalThis.ImageDecoder?.isTypeSupported(type);
+            }
+            console.warn(`Pam codecs: video ${JSON.stringify(video)} image ${JSON.stringify(image)}`);
+            performance
+                .getEntriesByType('resource')
+                .filter((entry) => /\/api\//.test(entry.name) && !/ads\.|japan\./.test(entry.name))
+                .forEach((entry, i) => console.warn(`Pam api ${i}: ${entry.name.slice(0, 120)} ${entry.contentType} ${entry.encodedBodySize}b ${entry.decodedBodySize}b`));
         })();
         performance
             .getEntriesByType('resource')
