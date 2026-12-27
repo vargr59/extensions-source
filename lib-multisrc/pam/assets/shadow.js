@@ -141,6 +141,55 @@
                 };
                 replace(win.MediaCapabilities.prototype, 'decodingInfo', 'value', mask(decodingInfo, capabilities));
             }
+            // Canvas taint enforcement: KCEF doesn't taint canvases on cross-origin draws, so the site
+            // detects that getImageData succeeds and refuses to render. Track cross-origin draws ourselves.
+            const taintedCanvases = new WeakSet();
+            const pageOrigin = win.location.origin;
+            const realDrawImage = win.CanvasRenderingContext2D.prototype.drawImage;
+            const { drawImage } = {
+                drawImage(source) {
+                    if (source instanceof win.HTMLImageElement && source.src) {
+                        try {
+                            const u = new URL(source.src, win.location.href);
+                            if (u.origin !== pageOrigin) taintedCanvases.add(this.canvas);
+                        } catch {}
+                    }
+                    return realDrawImage.apply(this, arguments);
+                },
+            };
+            replace(win.CanvasRenderingContext2D.prototype, 'drawImage', 'value', mask(drawImage, realDrawImage));
+            const taintError = (method, iface) => {
+                const e = new win.DOMException(
+                    `Failed to execute '${method}' on '${iface}': The canvas has been tainted by cross-origin data.`,
+                    'SecurityError',
+                );
+                Object.defineProperty(e, 'code', { value: 18 });
+                return e;
+            };
+            const realGetImageData = win.CanvasRenderingContext2D.prototype.getImageData;
+            const { getImageData } = {
+                getImageData() {
+                    if (taintedCanvases.has(this.canvas)) throw taintError('getImageData', 'CanvasRenderingContext2D');
+                    return realGetImageData.apply(this, arguments);
+                },
+            };
+            replace(win.CanvasRenderingContext2D.prototype, 'getImageData', 'value', mask(getImageData, realGetImageData));
+            const realToDataURL = win.HTMLCanvasElement.prototype.toDataURL;
+            const { toDataURL } = {
+                toDataURL() {
+                    if (taintedCanvases.has(this)) throw taintError('toDataURL', 'HTMLCanvasElement');
+                    return realToDataURL.apply(this, arguments);
+                },
+            };
+            replace(win.HTMLCanvasElement.prototype, 'toDataURL', 'value', mask(toDataURL, realToDataURL));
+            const realToBlob = win.HTMLCanvasElement.prototype.toBlob;
+            const { toBlob } = {
+                toBlob() {
+                    if (taintedCanvases.has(this)) throw taintError('toBlob', 'HTMLCanvasElement');
+                    return realToBlob.apply(this, arguments);
+                },
+            };
+            replace(win.HTMLCanvasElement.prototype, 'toBlob', 'value', mask(toBlob, realToBlob));
             const native = win.Function.prototype.toString;
             const { toString } = {
                 toString() {
