@@ -33,9 +33,6 @@
         if (!win || patched.has(win)) return;
         patched.add(win);
         try {
-            // Android's WebView has no WebGPU; a desktop Chromium can offer it with no adapter behind it, and the
-            // site's reader then fails to draw instead of drawing another way
-            delete win.Navigator.prototype.gpu;
             const proto = win.Element.prototype;
             const attach = proto.attachShadow;
             const getRoot = getter(proto, 'shadowRoot');
@@ -66,6 +63,40 @@
                 'mode',
             );
             replace(rootProto, 'mode', 'get', mask(mode, getMode));
+            // An event from inside a closed root shows outside listeners no node of it, nor does a slot in one
+            const hostOf = getter(rootProto, 'host');
+            const getRootNode = win.Node.prototype.getRootNode;
+            const closedAround = (node) => {
+                const roots = [];
+                for (let root = getRootNode.call(node); root.nodeType === 11 && hostOf.call(root); root = getRootNode.call(hostOf.call(root))) {
+                    if (closed.has(hostOf.call(root))) roots.push(root);
+                }
+                return roots;
+            };
+            const realPath = win.Event.prototype.composedPath;
+            const currentTarget = getter(win.Event.prototype, 'currentTarget');
+            const { composedPath } = {
+                composedPath() {
+                    const path = realPath.call(this);
+                    const current = currentTarget.call(this);
+                    const inside = new Set(current?.nodeType ? closedAround(current) : []);
+                    return path.filter((node) => !node.nodeType || closedAround(node).every((root) => inside.has(root)));
+                },
+            };
+            replace(win.Event.prototype, 'composedPath', 'value', mask(composedPath, realPath));
+            for (const slottable of [win.Element.prototype, win.Text.prototype]) {
+                const getSlot = getter(slottable, 'assignedSlot');
+                const assignedSlot = getter(
+                    {
+                        get assignedSlot() {
+                            const slot = getSlot.call(this);
+                            return slot && closedAround(slot).length ? null : slot;
+                        },
+                    },
+                    'assignedSlot',
+                );
+                replace(slottable, 'assignedSlot', 'get', mask(assignedSlot, getSlot));
+            }
             const native = win.Function.prototype.toString;
             const { toString } = {
                 toString() {
