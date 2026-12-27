@@ -100,6 +100,20 @@
     if (!window.pamFailLogged && [...section.children].some((plate) => plate.querySelector('button'))) {
         window.pamFailLogged = true;
         (async () => {
+            console.warn(`Pam fp: webdriver=${navigator.webdriver} dm=${navigator.deviceMemory} hc=${navigator.hardwareConcurrency} tp=${navigator.maxTouchPoints} vis=${document.visibilityState}`);
+            // The site loads a cross-origin test image and checks canvas taint: if getImageData works (no taint), it won't render
+            try {
+                const img = new Image();
+                img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+                await new Promise((r) => { img.onload = r; img.onerror = r; });
+                const c = document.createElement('canvas');
+                c.width = 1; c.height = 1;
+                const ctx = c.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                let tainted = false;
+                try { ctx.getImageData(0, 0, 1, 1); } catch { tainted = true; }
+                console.warn(`Pam taint: sameOrigin=${!tainted}`);
+            } catch (e) { console.warn(`Pam taint: error=${e.message}`); }
             const webgl = Boolean(document.createElement('canvas').getContext('webgl2'));
             const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().then((found) => Boolean(found), (e) => e.message) : 'none';
             console.warn(`Pam env: webgl2=${webgl} webgpu-adapter=${adapter} workers=${typeof Worker} offscreen=${typeof OffscreenCanvas}`);

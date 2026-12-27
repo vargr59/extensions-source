@@ -33,6 +33,9 @@
         if (!win || patched.has(win)) return;
         patched.add(win);
         try {
+            // The site fingerprints navigator.webdriver; Chromium's automation flag must read as a normal browser's
+            const nav = win.Object.getOwnPropertyDescriptor(win.Navigator.prototype, 'webdriver');
+            if (nav) win.Object.defineProperty(win.Navigator.prototype, 'webdriver', { ...nav, get: () => false });
             const proto = win.Element.prototype;
             const attach = proto.attachShadow;
             const getRoot = getter(proto, 'shadowRoot');
