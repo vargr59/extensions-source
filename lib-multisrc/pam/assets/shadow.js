@@ -97,6 +97,47 @@
                 );
                 replace(slottable, 'assignedSlot', 'get', mask(assignedSlot, getSlot));
             }
+            // A desktop Chromium without proprietary codecs, as this server's is, reads as a bot to the site: say what
+            // Chrome and Android's WebView would
+            const proprietary = /\b(avc[13]|mp4a|h264)\b/i;
+            const playType = win.HTMLMediaElement.prototype.canPlayType;
+            const { canPlayType } = {
+                canPlayType(type) {
+                    return proprietary.test(type) ? 'probably' : playType.call(this, type);
+                },
+            };
+            replace(win.HTMLMediaElement.prototype, 'canPlayType', 'value', mask(canPlayType, playType));
+            if (win.MediaSource) {
+                const sourceType = win.MediaSource.isTypeSupported;
+                const { isTypeSupported } = {
+                    isTypeSupported(type) {
+                        return proprietary.test(type) || sourceType.call(this, type);
+                    },
+                };
+                replace(win.MediaSource, 'isTypeSupported', 'value', mask(isTypeSupported, sourceType));
+            }
+            for (const decoder of [win.VideoDecoder, win.AudioDecoder]) {
+                if (!decoder) continue;
+                const configSupported = decoder.isConfigSupported;
+                const { isConfigSupported } = {
+                    isConfigSupported(config) {
+                        if (!proprietary.test(config?.codec)) return configSupported.call(this, config);
+                        return win.Promise.resolve({ supported: true, config: { ...config } });
+                    },
+                };
+                replace(decoder, 'isConfigSupported', 'value', mask(isConfigSupported, configSupported));
+            }
+            const capabilities = win.MediaCapabilities?.prototype.decodingInfo;
+            if (capabilities) {
+                const { decodingInfo } = {
+                    decodingInfo(config) {
+                        const codecs = `${config?.video?.contentType ?? ''} ${config?.audio?.contentType ?? ''}`;
+                        if (!proprietary.test(codecs)) return capabilities.call(this, config);
+                        return win.Promise.resolve({ supported: true, smooth: true, powerEfficient: true, configuration: config });
+                    },
+                };
+                replace(win.MediaCapabilities.prototype, 'decodingInfo', 'value', mask(decodingInfo, capabilities));
+            }
             const native = win.Function.prototype.toString;
             const { toString } = {
                 toString() {
