@@ -47,7 +47,7 @@ internal class SiteView(
     private val siteDomain = baseHttpUrl.host.removePrefix("www.")
 
     // The site serves its reader's script from a subdomain of its own, and its ads from another
-    private fun allowed(host: String) = host == TURNSTILE_HOST || host == siteDomain || (host.endsWith(".$siteDomain") && !host.startsWith("ads."))
+    private fun allowed(host: String) = host == TURNSTILE_HOST || host == siteDomain || (host.endsWith(".$siteDomain") && !host.startsWith("ads.") && !host.startsWith("japan."))
 
     private val pacing = Mutex()
 

@@ -147,12 +147,14 @@ internal class ChapterCapture(
             if (idle.elapsedNow() > DRAW_WAIT) throw IOException("The site's reader did not draw page ${target + 1}")
             return Step.Wait()
         }
-        // Try extracting the canvas data via JavaScript (works in KCEF where Surface capture doesn't)
-        if (extractAttempts < MAX_EXTRACT_ATTEMPTS) {
+        // Canvas taint on a real browser: toDataURL threw SecurityError, fall back to Surface capture now
+        if (plate.error) {
+            extractAttempts = 0
+        } else if (extractAttempts < MAX_EXTRACT_ATTEMPTS) {
+            // Keep waiting for the script to extract the canvas (KCEF renders after a few seconds)
             extractAttempts++
             return Step.Wait(target.toString())
         }
-        // Extraction failed (tainted canvas on a real browser): fall back to Surface capture
         extractAttempts = 0
         // One frame pixel per canvas pixel
         if (!resized && plate.canvasWidth != surface.width) {
@@ -290,7 +292,7 @@ private val IDLE = 1.minutes
 private val DRAW_WAIT = 1.minutes
 private const val PREFETCH = 6
 private const val MAX_RETRIES = 2
-private const val MAX_EXTRACT_ATTEMPTS = 3
+private const val MAX_EXTRACT_ATTEMPTS = 80
 private const val MAX_DISMISSALS = 3
 private const val TAP_WAIT_MS = 800L
 private val CHECK_WAIT = 30.seconds

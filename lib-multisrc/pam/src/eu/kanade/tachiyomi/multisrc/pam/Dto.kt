@@ -96,9 +96,10 @@ internal class ReaderPage(
         val drawn: Boolean,
         val canvasWidth: Int,
         val retry: Point?,
-        private val dataUrl: String? = null,
+        private val data: String? = null,
+        val error: Boolean = false,
     ) {
         val imageBytes: ByteArray?
-            get() = dataUrl?.substringAfter(",")?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
+            get() = data?.substringAfter(",")?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
     }
 }

@@ -152,9 +152,9 @@
     const extractIndex = parseInt(window.__pamExtract);
     function extractCanvas(c) {
         try {
-            return c.toDataURL('image/jpeg', 0.92);
+            return { data: c.toDataURL('image/jpeg', 0.92) };
         } catch {
-            return undefined;
+            return { error: true };
         }
     }
     return {
@@ -183,7 +183,7 @@
                           return { x, y, clear: y > 0 && y < innerHeight && button.contains(document.elementFromPoint(x, y)) };
                       })()
                     : null,
-                dataUrl: drawn && canvas && index === extractIndex ? extractCanvas(canvas) : undefined,
+                ...(drawn && canvas && index === extractIndex ? extractCanvas(canvas) : {}),
             };
         }),
     };
