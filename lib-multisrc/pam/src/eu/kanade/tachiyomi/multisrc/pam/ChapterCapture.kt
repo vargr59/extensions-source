@@ -145,6 +145,8 @@ internal class ChapterCapture(
             // Below the screen: bring it up, the reader draws it on the way
             if (plate.top > reader.height * 0.5f) return scroll(reader, plate, plate.top - reader.height * 0.25f)
             if (idle.elapsedNow() > DRAW_WAIT) throw IOException("The site's reader did not draw page ${target + 1}")
+            // Above the screen: the reader let go of it, go back for it
+            if (plate.top + plate.height < 0) return scroll(reader, plate, plate.top - reader.height * 0.25f)
             return Step.Wait()
         }
         // Canvas taint on a real browser: toDataURL threw SecurityError, fall back to Surface capture now
@@ -154,6 +156,9 @@ internal class ChapterCapture(
             // Keep waiting for the script to extract the canvas (KCEF renders after a few seconds)
             extractAttempts++
             return Step.Wait(target.toString())
+        } else if (plate.empty) {
+            // Never pass an empty file on as the page: a new run may get it
+            throw IOException("The site's reader gave no image for page ${target + 1}")
         }
         extractAttempts = 0
         // One frame pixel per canvas pixel

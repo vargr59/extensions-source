@@ -98,6 +98,7 @@ internal class ReaderPage(
         val retry: Point?,
         private val data: String? = null,
         val error: Boolean = false,
+        val empty: Boolean = false,
     ) {
         val imageBytes: ByteArray?
             get() = data?.substringAfter(",")?.let { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }

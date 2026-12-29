@@ -152,7 +152,14 @@
     const extractIndex = parseInt(window.__pamExtract);
     function extractCanvas(c) {
         try {
-            return { data: c.toDataURL('image/jpeg', 0.92) };
+            const data = c.toDataURL('image/jpeg', 0.92);
+            // The browser answers "data:," instead of failing when it has no pixels to give
+            if (data.startsWith('data:image/')) return { data };
+            if (window.pamEmptyLogged !== extractIndex) {
+                window.pamEmptyLogged = extractIndex;
+                console.warn(`Pam empty canvas: page ${extractIndex + 1} ${c.width}x${c.height}`);
+            }
+            return { empty: true };
         } catch {
             return { error: true };
         }
@@ -168,7 +175,8 @@
             const rect = (canvas ?? image ?? plate).getBoundingClientRect();
             const button = settled ? plate.querySelector('button') : null;
             const retry = button?.getBoundingClientRect();
-            const drawn = canvas ? canvas.hasAttribute('width') : Boolean(image?.complete && image.naturalWidth);
+            // A canvas without a size has nothing on it, yet or anymore
+            const drawn = canvas ? canvas.hasAttribute('width') && canvas.width > 0 && canvas.height > 0 : Boolean(image?.complete && image.naturalWidth);
             return {
                 top: rect.top,
                 left: rect.left,
