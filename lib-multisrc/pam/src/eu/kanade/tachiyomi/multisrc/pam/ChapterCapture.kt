@@ -144,7 +144,9 @@ internal class ChapterCapture(
         if (!plate.drawn) {
             // Below the screen: bring it up, the reader draws it on the way
             if (plate.top > reader.height * 0.5f) return scroll(reader, plate, plate.top - reader.height * 0.25f)
-            if (idle.elapsedNow() > DRAW_WAIT) throw IOException("The site's reader did not draw page ${target + 1}")
+            if (idle.elapsedNow() > DRAW_WAIT) {
+                throw IOException("The site's reader did not draw page ${target + 1} (canvas width ${plate.canvasWidth}, top ${plate.top}, height ${plate.height})")
+            }
             // Above the screen: the reader let go of it, go back for it
             if (plate.top + plate.height < 0) return scroll(reader, plate, plate.top - reader.height * 0.25f)
             return Step.Wait()
@@ -155,6 +157,9 @@ internal class ChapterCapture(
         } else if (extractAttempts < MAX_EXTRACT_ATTEMPTS) {
             // Keep waiting for the script to extract the canvas (KCEF renders after a few seconds)
             extractAttempts++
+            // Off the screen the browser may have dropped what the canvas shows
+            val offScreen = plate.top > reader.height * 0.5f || plate.top + plate.height < 0
+            if (plate.empty && offScreen) return scroll(reader, plate, plate.top - reader.height * 0.25f)
             return Step.Wait(target.toString())
         } else if (plate.empty) {
             // Never pass an empty file on as the page: a new run may get it
