@@ -38,6 +38,8 @@ import java.io.IOException
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 
 abstract class Pam :
     KeiSource(),
@@ -56,6 +58,8 @@ abstract class Pam :
 
     override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = apply {
         addInterceptor(::pageInterceptor)
+        // The app's limit for a whole call can be shorter, and would replace the reader's error with "timeout"
+        callTimeout((PAGE_TIMEOUT + 30.seconds).toJavaDuration())
     }
 
     private val siteView = SiteView(baseUrl) { headers["User-Agent"]!! }
