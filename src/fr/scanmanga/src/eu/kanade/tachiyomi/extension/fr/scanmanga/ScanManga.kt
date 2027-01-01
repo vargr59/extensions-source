@@ -35,7 +35,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.nodes.Document
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 @Source
 abstract class ScanManga : KeiSource() {
@@ -215,23 +214,17 @@ abstract class ScanManga : KeiSource() {
 
     private val webViewMutex = Mutex()
 
-    // A download queue fails its chapters within moments, which would otherwise load the challenge for each
-    private var challengeRetryAt = TimeSource.Monotonic.markNow()
-
     /**
      * Cloudflare only accepts the reader's cf_clearance from a WebView, so the site's own reader runs in a hidden one
      * and the lel call it makes is captured. It can't send the call itself: WebView puts its own X-Requested-With on the
      * CORS preflight, which the API refuses. The user gets to see the WebView when a challenge shows up.
      */
     private suspend fun captureLelCall(chapterUrl: String, chapterId: Int): LelCall = webViewMutex.withLock {
-        val challenge = Exception("Challenge Cloudflare. Ouvrez le chapitre dans la WebView, résolvez-le et réessayez.")
-        if (challengeRetryAt.hasNotPassedNow()) throw challenge
-
         val bridge = List(16) { ('a'..'z').random() }.joinToString("")
         var reloaded = false
         var captchaShown = false
 
-        runWebView(45.seconds) {
+        runWebView(120.seconds) {
             userAgent = headers["User-Agent"]!!
             blockImages = true
             // The site answers app WebViews with a fake 404 on every request carrying their default value
@@ -256,10 +249,8 @@ abstract class ScanManga : KeiSource() {
                         blockImages = false
                     }
 
-                    else -> {
-                        challengeRetryAt = TimeSource.Monotonic.markNow() + 3.seconds
-                        reject(challenge)
-                    }
+                    // Suwayomi's WebView provider auto-solves Cloudflare challenges
+                    else -> {}
                 }
             }
             injectAtDocumentStart(readerHook(bridge, chapterId), siteOrigins)
