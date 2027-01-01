@@ -23,7 +23,6 @@ import keiyoushi.utils.runWebView
 import keiyoushi.utils.textOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -54,11 +53,18 @@ abstract class ScanManga : KeiSource() {
         }
     }
 
+    private val lelErrorLogger = Interceptor { chain ->
+        val response = chain.proceed(chain.request())
+        if ("/lel/" in chain.request().url.encodedPath && !response.isSuccessful) {
+            val body = response.peekBody(1024).string()
+            android.util.Log.e("ScanManga", "lel ${response.code} cookies=[${chain.request().header("Cookie")}] body=[${body.take(300)}]")
+        }
+        response
+    }
+
     override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = addNetworkInterceptor(stripEmptyXRequestedWith)
         .addInterceptor(rejectPlaceholder)
-
-    // The API answers HTTP 500 to calls carrying cookies, but the lel host needs cf_clearance
-    private val lelClient by lazy { client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build() }
+        .addNetworkInterceptor(lelErrorLogger)
 
     private val desktopHeaders get() = headers.newBuilder().setDesktopUserAgent().build()
 
@@ -194,11 +200,8 @@ abstract class ScanManga : KeiSource() {
         val lelCall = captureLelCall(chapterUrl, chapterId)
         val lelHeaders = headers.newBuilder().apply {
             lelCall.headers.forEach { (name, value) -> set(name, value) }
-            client.cookieJar.loadForRequest(lelCall.url.toHttpUrl())
-                .firstOrNull { it.name == "cf_clearance" }
-                ?.let { add("Cookie", "${it.name}=${it.value}") }
         }.build()
-        val data = lelClient.post(lelCall.url, lelHeaders, Fetch.XHR, lelCall.body.toRequestBody()).body.string()
+        val data = client.post(lelCall.url, lelHeaders, Fetch.XHR, lelCall.body.toRequestBody()).body.string()
         if (data.isEmpty()) throw Exception("Le site a refusé la liste des pages de ce chapitre.")
 
         return dataAPI(data, chapterId)
