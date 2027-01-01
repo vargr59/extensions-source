@@ -15,7 +15,6 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.source.model.getUrlWithoutDomain
 import keiyoushi.utils.asJsoup
-import keiyoushi.utils.attrOrNull
 import keiyoushi.utils.inflate
 import keiyoushi.utils.ownTextOrNull
 import keiyoushi.utils.parseAs
@@ -89,15 +88,16 @@ abstract class ScanManga : KeiSource() {
 
     // Latest
     override suspend fun getLatestMangaList(page: Int): MangasPage {
-        val mangas = client.get(baseUrl, Fetch.DOCUMENT).asJsoup().select("#content_news .publi").map { element ->
-            val mangaElement = element.selectFirst("a.l_manga")!!
+        // Desktop user agents (Suwayomi) get redirected away from the mobile page. The banners are replaced by the cover with the details.
+        val mangas = client.get("https://www.$domain/", desktopHeaders, Fetch.DOCUMENT).asJsoup().select("#content_news article").mapNotNull { element ->
+            val mangaElement = element.selectFirst("a.nom_manga") ?: return@mapNotNull null
 
             SManga(
                 url = getUrlWithoutDomain(mangaElement.absUrl("href")),
                 title = mangaElement.text(),
-                thumbnailUrl = element.selectFirst("img")?.let { it.attrOrNull("data-original") ?: it.attr("src") },
+                thumbnailUrl = element.selectFirst(".logo_manga img")?.absUrl("src"),
             )
-        }
+        }.distinctBy { it.url } // one entry per new chapter
 
         return MangasPage(mangas, false)
     }
