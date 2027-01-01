@@ -25,16 +25,10 @@ class UrlPayload(
 
 @Serializable
 class ReaderEvent(
-    val lelCall: LelCall?,
+    val lelData: String? = null,
+    val lelError: String? = null,
     val status: Int = 0,
     val challenge: Boolean = false,
-)
-
-@Serializable
-class LelCall(
-    val url: String,
-    val headers: Map<String, String>,
-    val body: String,
 )
 
 @Serializable

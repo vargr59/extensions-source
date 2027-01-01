@@ -5,7 +5,6 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
-import keiyoushi.network.post
 import keiyoushi.network.setDesktopUserAgent
 import keiyoushi.source.KeiSource
 import keiyoushi.source.model.MangasPage
@@ -25,11 +24,9 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.nodes.Document
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
@@ -52,18 +49,8 @@ abstract class ScanManga : KeiSource() {
         }
     }
 
-    private val lelErrorLogger = Interceptor { chain ->
-        val response = chain.proceed(chain.request())
-        if ("/lel/" in chain.request().url.encodedPath && !response.isSuccessful) {
-            val body = response.peekBody(1024).string()
-            android.util.Log.e("ScanManga", "lel ${response.code} cookies=[${chain.request().header("Cookie")}] body=[${body.take(300)}]")
-        }
-        response
-    }
-
     override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = addNetworkInterceptor(stripEmptyXRequestedWith)
         .addInterceptor(rejectPlaceholder)
-        .addNetworkInterceptor(lelErrorLogger)
 
     private val desktopHeaders get() = headers.newBuilder().setDesktopUserAgent().build()
 
@@ -197,12 +184,7 @@ abstract class ScanManga : KeiSource() {
     override suspend fun getPageList(chapter: SChapter): List<Page> {
         val chapterUrl = getChapterUrl(chapter)
         val chapterId = chapterUrl.substringAfterLast('_').substringBefore('.').toInt()
-        val lelCall = captureLelCall(chapterUrl, chapterId)
-        val lelHeaders = headers.newBuilder().apply {
-            lelCall.headers.forEach { (name, value) -> set(name, value) }
-        }.build()
-        val data = client.post(lelCall.url, lelHeaders, Fetch.XHR, lelCall.body.toRequestBody()).body.string()
-        if (data.isEmpty()) throw Exception("Le site a refusé la liste des pages de ce chapitre.")
+        val data = captureLelData(chapterUrl, chapterId)
 
         return dataAPI(data, chapterId)
             .imageUrls()
@@ -223,11 +205,11 @@ abstract class ScanManga : KeiSource() {
     private val webViewMutex = Mutex()
 
     /**
-     * Cloudflare only accepts the reader's cf_clearance from a WebView, so the site's own reader runs in a hidden one
-     * and the lel call it makes is captured. It can't send the call itself: WebView puts its own X-Requested-With on the
-     * CORS preflight, which the API refuses. The user gets to see the WebView when a challenge shows up.
+     * The site's reader runs in a hidden WebView. Instead of capturing the lel API request and replaying it with OkHttp
+     * (which gets HTTP 500), the browser's own fetch goes through and the response is captured.
+     * The user gets to see the WebView when a Cloudflare challenge shows up.
      */
-    private suspend fun captureLelCall(chapterUrl: String, chapterId: Int): LelCall = webViewMutex.withLock {
+    private suspend fun captureLelData(chapterUrl: String, chapterId: Int): String = webViewMutex.withLock {
         val bridge = List(16) { ('a'..'z').random() }.joinToString("")
         var reloaded = false
         var captchaShown = false
@@ -235,34 +217,30 @@ abstract class ScanManga : KeiSource() {
         runWebView(120.seconds) {
             userAgent = headers["User-Agent"]!!
             blockImages = true
-            // The site answers app WebViews with a fake 404 on every request carrying their default value
             setOriginMatchedHeader("X-Requested-With", "", siteOrigins)
             webMessageBridge(bridge, siteOrigins) { message ->
                 val event = message.parseAs<ReaderEvent>()
                 when {
-                    // Third-party scripts share this page and can call the hook too
-                    event.lelCall != null -> if (event.lelCall.url.toHttpUrlOrNull()?.topPrivateDomain() == domain) resolve(event.lelCall)
+                    event.lelData != null -> resolve(event.lelData)
+
+                    event.lelError != null -> reject(Exception(event.lelError))
 
                     !event.challenge -> reject(Exception("Le site a répondu HTTP ${event.status} pour ce chapitre."))
 
-                    // The first load after an app start goes over HTTP/2 and gets a challenge even with a valid cf_clearance, the next one doesn't
                     !reloaded -> {
                         reloaded = true
                         evaluateJs("location.reload()")
                     }
 
-                    // Once solved, the challenge loads the chapter in its place
                     showToUser() -> {
                         captchaShown = true
                         blockImages = false
                     }
 
-                    // Suwayomi's WebView provider auto-solves Cloudflare challenges
                     else -> {}
                 }
             }
             injectAtDocumentStart(readerHook(bridge, chapterId), siteOrigins)
-            // A rotation hides it until the next call
             poll { if (captchaShown) showToUser() }
             onReceivedError { request, error ->
                 if (request.isForMainFrame) reject(Exception(error.description.toString()))
@@ -276,10 +254,8 @@ abstract class ScanManga : KeiSource() {
             if (window != top) return;
             const post = (event) => window.$bridge.postMessage(JSON.stringify(event));
 
-            // Cloudflare's captcha loops on a page that is tampered with
             const status = performance.getEntriesByType("navigation")[0].responseStatus;
             if (status >= 400) {
-                // By the load event Cloudflare has set _cf_chl_opt on plain error pages too, and dropped the challenge's cType
                 let challenge = false;
                 addEventListener("DOMContentLoaded", () => challenge = !!window._cf_chl_opt?.cType);
                 addEventListener("load", () => post({ status, challenge }));
@@ -289,12 +265,20 @@ abstract class ScanManga : KeiSource() {
             const original = window.fetch;
             window.fetch = function (input, init) {
                 if (!String(input.url || input).includes("/lel/$chapterId.json")) return original.call(this, input, init);
-                const request = new Request(input, init);
-                request.text().then((body) => post({ lelCall: { url: request.url, headers: Object.fromEntries(request.headers), body } }));
-                return new Promise(() => {});
+                return original.call(this, input, init).then(
+                    async (response) => {
+                        if (response.ok) {
+                            const data = await response.clone().text();
+                            post(data ? { lelData: data } : { lelError: "Réponse vide du site" });
+                        } else {
+                            post({ lelError: "Le site a refusé les pages (HTTP " + response.status + ")" });
+                        }
+                        return response;
+                    },
+                    (error) => { post({ lelError: String(error) }); throw error; },
+                );
             };
 
-            // On mature titles the reader only starts once this warning is accepted
             new MutationObserver(() => [...document.querySelectorAll(".oui-avertissement-btn")].find((button) => button.offsetParent)?.click())
                 .observe(document, { childList: true, subtree: true });
         })();
