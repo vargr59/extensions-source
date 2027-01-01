@@ -1,6 +1,6 @@
-name: Build Epsilon Scan
+name: Build personal extensions
 
-# Builds the Epsilon Scan extensions from this branch and publishes them as an extension repo on the
+# Builds the Epsilon Scan and Scan-Manga extensions from this branch and publishes them as an extension repo on the
 # "repo" branch, for Suwayomi: https://raw.githubusercontent.com/vargr59/extensions-source/repo/index.min.json
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build extensions
-        run: ./gradlew :src:fr:epsilonscan:assembleRelease :src:fr:softepsilonscan:assembleRelease
+        run: ./gradlew :src:fr:epsilonscan:assembleRelease :src:fr:softepsilonscan:assembleRelease :src:fr:scanmanga:assembleRelease
 
       - name: Make the extension repo
         run: |

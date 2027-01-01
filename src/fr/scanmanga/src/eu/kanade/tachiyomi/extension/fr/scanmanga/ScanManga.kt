@@ -61,13 +61,14 @@ abstract class ScanManga : KeiSource() {
     // The API answers HTTP 500 to calls carrying cookies
     private val lelClient by lazy { client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build() }
 
+    private val desktopHeaders get() = headers.newBuilder().setDesktopUserAgent().build()
+
     override fun Headers.Builder.configureHeaders(): Headers.Builder = add("accept-language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
         .set("X-Requested-With", "")
 
     // Popular
     override suspend fun getPopularMangaList(page: Int): MangasPage {
         // The mobile TOP page only has 130x45 banners; the desktop one has the actual covers but redirects mobile user agents
-        val desktopHeaders = headers.newBuilder().setDesktopUserAgent().build()
         val mangas = client.get("https://www.$domain/TOP-Manga-Webtoon-47.html", desktopHeaders, Fetch.DOCUMENT).asJsoup().select("#liste_series div.image_manga a:has(img)").map { element ->
             val img = element.selectFirst("img")!!
 
@@ -100,7 +101,7 @@ abstract class ScanManga : KeiSource() {
     override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
         if (url.topPrivateDomain() != domain || !MANGA_PATH_REGEX.matches(url.encodedPath)) return null
 
-        return mangaDetailsParse(client.get(baseUrl + url.encodedPath, Fetch.DOCUMENT).asJsoup(), url.encodedPath).apply { initialized = true }
+        return mangaDetailsParse(getMangaDocument(url.encodedPath), url.encodedPath).apply { initialized = true }
     }
 
     override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
@@ -132,30 +133,34 @@ abstract class ScanManga : KeiSource() {
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate {
-        val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
+        val document = getMangaDocument(manga.url)
         return SMangaUpdate(mangaDetailsParse(document, manga.url), chapterListParse(document))
     }
 
+    // The mobile page leaves out the chapters of some titles, and desktop user agents (Suwayomi) get redirected away from it
+    private suspend fun getMangaDocument(path: String): Document = client.get("https://www.$domain$path", desktopHeaders, Fetch.DOCUMENT).asJsoup()
+
     private fun mangaDetailsParse(document: Document, url: String): SManga {
-        val statutText = document.selectFirst("div.titres_souspart:has(div:containsOwn(Statut))")?.ownText()?.lowercase().orEmpty()
+        // Labels and values are two separate lists
+        val labels = document.select("div.contenu_titres_fiche_technique > ul > li").map { it.text() }
+        val values = document.select("div.contenu_texte_fiche_technique > ul > li")
+        fun value(label: String) = values.getOrNull(labels.indexOf(label))
+        val statusText = value("Statut")?.text()?.lowercase().orEmpty()
 
         return SManga(
             url = url,
-            title = document.selectFirst("meta[itemprop=name]")!!.attr("content"),
-            // The itemprop div only holds the "Auteur/Artiste" label
-            author = document.selectFirst("div[itemprop=author]")?.parent()?.ownTextOrNull(),
-            description = document.selectFirst("div.titres_desc[itemprop=description]")?.text(),
-            genres = document.selectFirst("span[itemprop=genre]")?.let { demo ->
-                (listOf(demo.text()) + demo.parent()?.ownText().orEmpty().split(","))
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-            }.orEmpty(),
+            title = document.selectFirst("h2[itemprop~=name]")!!.text(),
+            author = value("Auteur/Artiste")?.select("a")?.joinToString { it.text() }?.ifEmpty { null },
+            // A child holds an invisible character
+            description = document.selectFirst("p[itemprop=description]")?.ownTextOrNull(),
+            // The links also hold a span with an explanation of the genre
+            genres = listOfNotNull(value("Catégorie")?.textOrNull()) + value("Genres")?.select("a")?.mapNotNull { it.ownTextOrNull() }.orEmpty(),
             status = when {
                 // Chapters are listed, but only external publishers host them
-                document.selectFirst("div.chapt_m") != null && document.selectFirst("div.chapt_m td.publimg a[href*=/lecture-en-ligne/]") == null -> SManga.Status.LICENSED
-                "en cours" in statutText -> SManga.Status.ONGOING
-                "en pause" in statutText -> SManga.Status.ON_HIATUS
-                "terminé" in statutText -> SManga.Status.COMPLETED
+                document.selectFirst("li.chapitre") != null && document.selectFirst(CHAPTER_SELECTOR) == null -> SManga.Status.LICENSED
+                "en cours" in statusText -> SManga.Status.ONGOING
+                "en pause" in statusText -> SManga.Status.ON_HIATUS
+                "terminé" in statusText -> SManga.Status.COMPLETED
                 else -> SManga.Status.UNKNOWN
             },
             thumbnailUrl = document.selectFirst("meta[itemprop=image]")?.absUrl("content"),
@@ -163,12 +168,10 @@ abstract class ScanManga : KeiSource() {
     }
 
     // Licensed series also list chapters hosted by external publishers (izneo, mangaplus, ono.live).
-    private fun chapterListParse(document: Document): List<SChapter> = document.select("div.chapt_m:has(td.publimg a[href*=/lecture-en-ligne/])").map { element ->
-        val linkEl = element.selectFirst("td.publimg span.i a")!!
-
+    private fun chapterListParse(document: Document): List<SChapter> = document.select(CHAPTER_SELECTOR).map { element ->
         SChapter(
-            url = getUrlWithoutDomain(linkEl.absUrl("href")),
-            name = listOfNotNull(linkEl.text(), element.selectFirst("td.publititle")?.textOrNull()).joinToString(" - "),
+            url = getUrlWithoutDomain(element.absUrl("href")),
+            name = listOfNotNull(element.text(), element.parent()!!.ownTextOrNull()?.removePrefix(":")?.trim()?.ifEmpty { null }).joinToString(" - "),
         )
     }
 
@@ -299,6 +302,7 @@ abstract class ScanManga : KeiSource() {
     """.trimIndent()
 
     companion object {
+        private const val CHAPTER_SELECTOR = "li.chapitre div.chapitre_nom a[href*=/lecture-en-ligne/]"
         private val MANGA_PATH_REGEX = Regex("""/\d+(?:-\d+)?/[^/]+\.html""")
     }
 }
