@@ -57,7 +57,7 @@ abstract class ScanManga : KeiSource() {
     override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = addNetworkInterceptor(stripEmptyXRequestedWith)
         .addInterceptor(rejectPlaceholder)
 
-    // The API answers HTTP 500 to calls carrying cookies
+    // The API answers HTTP 500 to calls carrying cookies, but the lel host needs cf_clearance
     private val lelClient by lazy { client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build() }
 
     private val desktopHeaders get() = headers.newBuilder().setDesktopUserAgent().build()
@@ -192,7 +192,12 @@ abstract class ScanManga : KeiSource() {
         val chapterUrl = getChapterUrl(chapter)
         val chapterId = chapterUrl.substringAfterLast('_').substringBefore('.').toInt()
         val lelCall = captureLelCall(chapterUrl, chapterId)
-        val lelHeaders = headers.newBuilder().apply { lelCall.headers.forEach { (name, value) -> set(name, value) } }.build()
+        val lelHeaders = headers.newBuilder().apply {
+            lelCall.headers.forEach { (name, value) -> set(name, value) }
+            client.cookieJar.loadForRequest(lelCall.url.toHttpUrl())
+                .firstOrNull { it.name == "cf_clearance" }
+                ?.let { add("Cookie", "${it.name}=${it.value}") }
+        }.build()
         val data = lelClient.post(lelCall.url, lelHeaders, Fetch.XHR, lelCall.body.toRequestBody()).body.string()
         if (data.isEmpty()) throw Exception("Le site a refusé la liste des pages de ce chapitre.")
 
