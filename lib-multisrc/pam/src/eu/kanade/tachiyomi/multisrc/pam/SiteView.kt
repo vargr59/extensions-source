@@ -169,7 +169,7 @@ internal class SiteView(
 }
 
 private const val TURNSTILE_HOST = "challenges.cloudflare.com"
-private val LOAD_INTERVAL = 2.seconds
+private val LOAD_INTERVAL = 1.seconds
 private val BACKOFF = 5.minutes
 private val CHALLENGE_WAIT = 30.seconds
 private val WEBVIEW_TIMEOUT = 60.seconds
