@@ -146,7 +146,7 @@ abstract class Pam :
             }
             when {
                 !tapped && page.next != null -> {
-                    tapped = true
+                    if (page.next.clear) tapped = true
                     touch(page, page.next)
                 }
                 !tapped && page.next == null -> Step.Done(page)
