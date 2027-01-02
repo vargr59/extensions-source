@@ -126,13 +126,18 @@ abstract class Pam :
         val rows = linkedMapOf<String, SeriePage.Row>()
         var lastFirst: String? = null
         var tapped = false
+        var infoTries = 0
 
         val serie = siteView.drive(getMangaUrl(manga), "(${siteView.asset("serie.js")})()") { _, result ->
             val page = result.parseAs<SeriePage>()
             if (page.synopsis != null) synopsis = page.synopsis
-            page.infoTab?.let { return@drive touch(page, it) }
-            if (page.info == null || !withChapters) return@drive if (page.info != null) Step.Done(page) else Step.Wait()
-            if (page.chapterCount == 0) return@drive Step.Done(page)
+            if (page.infoTab != null && infoTries < 10) {
+                infoTries++
+                return@drive touch(page, page.infoTab)
+            }
+            if (page.info == null && !withChapters) return@drive Step.Wait()
+            if (page.info != null && !withChapters) return@drive Step.Done(page)
+            if (page.chapterCount == 0 && page.info != null) return@drive Step.Done(page)
             val first = page.chapters.firstOrNull()?.path ?: return@drive Step.Wait()
             if (first != lastFirst) {
                 lastFirst = first
@@ -153,11 +158,11 @@ abstract class Pam :
             url = manga.url
             title = serie.title
             thumbnailUrl = serie.cover?.let { "$it#$COVER_FRAGMENT" }
-            val info = serie.info!!
-            author = info.author.joinToString().ifEmpty { null }
-            artist = info.artist.joinToString().ifEmpty { null }
-            genres = (serie.types + info.genres).distinct()
-            status = when (info.status) {
+            val info = serie.info
+            author = info?.author?.joinToString()?.ifEmpty { null }
+            artist = info?.artist?.joinToString()?.ifEmpty { null }
+            genres = if (info != null) (serie.types + info.genres).distinct() else serie.types
+            status = when (info?.status) {
                 "ongoing" -> SManga.Status.ONGOING
                 "upcoming" -> SManga.Status.UPCOMING
                 "finished" -> SManga.Status.COMPLETED
@@ -165,11 +170,11 @@ abstract class Pam :
                 "onhold" -> SManga.Status.ON_HIATUS
                 else -> SManga.Status.UNKNOWN
             }
-            altTitles = info.altTitles
+            altTitles = info?.altTitles ?: emptyList()
             rating = SManga.Rating.of(serie.rating?.substringBefore("/")?.toFloatOrNull()?.takeIf { it > 0 }, max = 10)
             description = MarkdownDescription.Builder().description(synopsis).build()
             extraInfo = listOf(
-                SManga.ExtraInfo(intl["release_year"], info.year),
+                SManga.ExtraInfo(intl["release_year"], info?.year),
                 SManga.ExtraInfo(intl["translated_by"], serie.teams),
             )
         }
