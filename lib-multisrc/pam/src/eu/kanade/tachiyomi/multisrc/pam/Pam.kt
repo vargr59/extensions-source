@@ -131,7 +131,7 @@ abstract class Pam :
         val serie = siteView.drive(getMangaUrl(manga), "(${siteView.asset("serie.js")})()") { _, result ->
             val page = result.parseAs<SeriePage>()
             if (page.synopsis != null) synopsis = page.synopsis
-            if (page.infoTab != null && infoTries < 3) {
+            if (page.infoTab != null && !withChapters && infoTries < 3) {
                 infoTries++
                 return@drive touch(page, page.infoTab)
             }
