@@ -71,8 +71,14 @@
         (row) => row.children.length >= 2 && row.lastElementChild.children.length >= 2,
     );
     // Chapter pager under the rows: previous, the page numbers, then next. The site draws the numbers with its
-    // stylesheet and marks the open page with one more element in its button.
-    const pager = rows[0]?.parentElement.nextElementSibling;
+    // stylesheet and marks the open page with one more element in its button. Walk up from the first row until a
+    // sibling with 3+ buttons (prev, at least one number, next) is found — the pager may not be an immediate sibling
+    // of the rows' direct parent when the site wraps the list in extra containers.
+    let pager = null;
+    for (let el = rows[0]?.parentElement; el && el !== main; el = el.parentElement) {
+        const sib = el.nextElementSibling;
+        if (sib && sib.querySelectorAll('button').length > 2) { pager = sib; break; }
+    }
     const buttons = pager ? [...pager.querySelectorAll('button')] : [];
     const numbers = buttons.slice(1, -1);
     const fewest = Math.min(...numbers.map((button) => button.childElementCount));
