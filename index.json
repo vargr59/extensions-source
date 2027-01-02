@@ -1,0 +1,80 @@
+{
+ "name": "Vargr59 extensions",
+ "badgeLabel": "Vargr59",
+ "signingKey": "0530eb3fa49fbcdcebb6d4f9df84fd619bd528bba293f8942a66a26861e1aa6b",
+ "contact": {
+  "website": "https://github.com/vargr59/extensions-source",
+  "discord": null
+ },
+ "extensionList": {
+  "extensions": [
+   {
+    "name": "Epsilon Scan",
+    "packageName": "eu.kanade.tachiyomi.extension.fr.epsilonscan",
+    "resources": {
+     "apkUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/apk/tachiyomi-fr.epsilonscan-v1.6.39.apk",
+     "iconUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/icon/eu.kanade.tachiyomi.extension.fr.epsilonscan.png",
+     "jarUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/jar/tachiyomi-fr.epsilonscan-v1.6.39.jar"
+    },
+    "extensionLib": "1.6",
+    "versionCode": 106039,
+    "versionName": "1.6.39",
+    "contentWarning": "NSFW",
+    "sources": [
+     {
+      "id": 2577248042661857530,
+      "name": "Epsilon Scan",
+      "language": "fr",
+      "homeUrl": "https://epsilonscan.to",
+      "mirrorUrls": []
+     }
+    ]
+   },
+   {
+    "name": "Scan-Manga",
+    "packageName": "eu.kanade.tachiyomi.extension.fr.scanmanga",
+    "resources": {
+     "apkUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/apk/tachiyomi-fr.scanmanga-v1.6.12.apk",
+     "iconUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/icon/eu.kanade.tachiyomi.extension.fr.scanmanga.png",
+     "jarUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/jar/tachiyomi-fr.scanmanga-v1.6.12.jar"
+    },
+    "extensionLib": "1.6",
+    "versionCode": 106012,
+    "versionName": "1.6.12",
+    "contentWarning": "MIXED",
+    "sources": [
+     {
+      "id": 2062108502806113139,
+      "name": "Scan-Manga",
+      "language": "fr",
+      "homeUrl": "https://m.scan-manga.com",
+      "mirrorUrls": []
+     }
+    ]
+   },
+   {
+    "name": "Soft Epsilon Scan",
+    "packageName": "eu.kanade.tachiyomi.extension.fr.softepsilonscan",
+    "resources": {
+     "apkUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/apk/tachiyomi-fr.softepsilonscan-v1.6.39.apk",
+     "iconUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/icon/eu.kanade.tachiyomi.extension.fr.softepsilonscan.png",
+     "jarUrl": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/jar/tachiyomi-fr.softepsilonscan-v1.6.39.jar"
+    },
+    "extensionLib": "1.6",
+    "versionCode": 106039,
+    "versionName": "1.6.39",
+    "contentWarning": "MIXED",
+    "sources": [
+     {
+      "id": 4969929389259348100,
+      "name": "Soft Epsilon Scan",
+      "language": "fr",
+      "homeUrl": "https://epsilonsoft.to",
+      "mirrorUrls": []
+     }
+    ]
+   }
+  ]
+ },
+ "extensionListUrl": null
+}

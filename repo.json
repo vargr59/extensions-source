@@ -1,0 +1,9 @@
+{
+ "index_v2": "https://raw.githubusercontent.com/vargr59/extensions-source/repo/index.json",
+ "meta": {
+  "name": "Vargr59 extensions",
+  "shortName": "Vargr59",
+  "website": "https://github.com/vargr59/extensions-source",
+  "signingKeyFingerprint": "0530eb3fa49fbcdcebb6d4f9df84fd619bd528bba293f8942a66a26861e1aa6b"
+ }
+}
