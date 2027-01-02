@@ -80,9 +80,9 @@
         }
         if (pager) break;
     }
-    // The pager's clickable children: prev, page numbers, then next
-    const controls = pager ? [...pager.querySelectorAll(':scope > button, :scope > a, :scope > * > button, :scope > * > a')].filter(
-        (el) => !el.closest('a[href*="/chapter/"]'),
+    // The pager's interactive elements: prev, page numbers, then next. Filter out chapter links that may be nearby.
+    const controls = pager ? [...pager.querySelectorAll('button, a[href]')].filter(
+        (el) => !el.closest('a[href*="/chapter/"]') && !el.closest('a[href*="/serie/"]'),
     ) : [];
     // The site marks the open page with one more element in its button/link
     const numbers = controls.slice(1, -1);
