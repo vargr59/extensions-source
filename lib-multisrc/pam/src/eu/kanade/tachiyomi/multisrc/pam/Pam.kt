@@ -125,26 +125,23 @@ abstract class Pam :
         var synopsis: String? = null
         val rows = linkedMapOf<String, SeriePage.Row>()
         var lastFirst: String? = null
-        var tappedFor = 0
+        var tapped = false
 
         val serie = siteView.drive(getMangaUrl(manga), "(${siteView.asset("serie.js")})()") { _, result ->
             val page = result.parseAs<SeriePage>()
             if (page.synopsis != null) synopsis = page.synopsis
-            // Status, year and alternative titles are on the Information tab
             page.infoTab?.let { return@drive touch(page, it) }
             if (page.info == null || !withChapters) return@drive if (page.info != null) Step.Done(page) else Step.Wait()
             if (page.chapterCount == 0) return@drive Step.Done(page)
-            val debug = result["_pagerDebug"]
-            if (debug != null) android.util.Log.i("Pam", "pager debug: chapters=${page.chapters.size} page=${page.page} next=${page.next != null} chapterCount=${page.chapterCount} $debug")
             val first = page.chapters.firstOrNull()?.path ?: return@drive Step.Wait()
-            if (first != lastFirst && page.page > tappedFor) {
+            if (first != lastFirst) {
                 lastFirst = first
-                tappedFor = page.page
+                tapped = false
                 page.chapters.forEach { rows[it.path] = it }
             }
             when {
-                page.next != null && tappedFor == page.page -> touch(page, page.next)
-                page.next == null && tappedFor == page.page -> Step.Done(page)
+                !tapped && page.next != null -> { tapped = true; touch(page, page.next) }
+                !tapped && page.next == null -> Step.Done(page)
                 else -> Step.Wait()
             }
         }

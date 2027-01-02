@@ -119,22 +119,6 @@
             };
         }),
         next: next ? at(next) : null,
-        _pagerDebug: {
-            hasPager: !!pager,
-            controlCount: controls.length,
-            controlTags: controls.map((el) => el.tagName + ':' + text(el).substring(0, 10)),
-            parentChain: (() => {
-                const chain = [];
-                for (let el = rows[0]?.parentElement; el && el !== main; el = el.parentElement) {
-                    const sibs = [];
-                    for (let s = el.nextElementSibling; s && sibs.length < 3; s = s.nextElementSibling) {
-                        sibs.push(s.tagName + '[' + s.querySelectorAll('button,a').length + ']');
-                    }
-                    chain.push(el.tagName + '->' + sibs.join(','));
-                }
-                return chain;
-            })(),
-        },
         viewport: { width: innerWidth, height: innerHeight },
         scale: devicePixelRatio,
     };
