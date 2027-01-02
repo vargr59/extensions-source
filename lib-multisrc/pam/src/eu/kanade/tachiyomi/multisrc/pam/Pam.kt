@@ -140,7 +140,10 @@ abstract class Pam :
                 page.chapters.forEach { rows[it.path] = it }
             }
             when {
-                !tapped && page.next != null -> { tapped = true; touch(page, page.next) }
+                !tapped && page.next != null -> {
+                    tapped = true
+                    touch(page, page.next)
+                }
                 !tapped && page.next == null -> Step.Done(page)
                 else -> Step.Wait()
             }
