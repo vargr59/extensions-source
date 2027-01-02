@@ -76,7 +76,8 @@
     const buttons = pager ? [...pager.querySelectorAll('button')] : [];
     const numbers = buttons.slice(1, -1);
     const fewest = Math.min(...numbers.map((button) => button.childElementCount));
-    const page = numbers.findIndex((button) => button.childElementCount > fewest) + 1 || 1;
+    const activeNumber = numbers.find((button) => button.childElementCount > fewest);
+    const page = activeNumber ? parseInt(text(activeNumber), 10) || 1 : 1;
     const next = buttons.length > 2 && !buttons[buttons.length - 1].disabled ? buttons[buttons.length - 1] : null;
 
     return {
