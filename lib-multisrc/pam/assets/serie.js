@@ -70,21 +70,27 @@
     const rows = [...main.querySelectorAll('a[href*="/chapter/"]')].filter(
         (row) => row.children.length >= 2 && row.lastElementChild.children.length >= 2,
     );
-    // Chapter pager under the rows: previous, the page numbers, then next. The site draws the numbers with its
-    // stylesheet and marks the open page with one more element in its button. Walk up from the first row until a
-    // sibling with 3+ buttons (prev, at least one number, next) is found — the pager may not be an immediate sibling
-    // of the rows' direct parent when the site wraps the list in extra containers.
+    // Chapter pager under the rows. Walk up from the first row to find it as a sibling. The pager may use a mix of
+    // <button> (prev/next arrows) and <a> (page numbers), so look for a container with 3+ clickable children.
     let pager = null;
     for (let el = rows[0]?.parentElement; el && el !== main; el = el.parentElement) {
-        const sib = el.nextElementSibling;
-        if (sib && sib.querySelectorAll('button').length > 2) { pager = sib; break; }
+        for (let sib = el.nextElementSibling; sib; sib = sib.nextElementSibling) {
+            const clickable = sib.querySelectorAll('button, a');
+            if (clickable.length > 2) { pager = sib; break; }
+        }
+        if (pager) break;
     }
-    const buttons = pager ? [...pager.querySelectorAll('button')] : [];
-    const numbers = buttons.slice(1, -1);
-    const fewest = Math.min(...numbers.map((button) => button.childElementCount));
-    const activeNumber = numbers.find((button) => button.childElementCount > fewest);
+    // The pager's clickable children: prev, page numbers, then next
+    const controls = pager ? [...pager.querySelectorAll(':scope > button, :scope > a, :scope > * > button, :scope > * > a')].filter(
+        (el) => !el.closest('a[href*="/chapter/"]'),
+    ) : [];
+    // The site marks the open page with one more element in its button/link
+    const numbers = controls.slice(1, -1);
+    const fewest = numbers.length ? Math.min(...numbers.map((el) => el.childElementCount)) : 0;
+    const activeNumber = numbers.find((el) => el.childElementCount > fewest);
     const page = activeNumber ? parseInt(text(activeNumber), 10) || 1 : 1;
-    const next = buttons.length > 2 && !buttons[buttons.length - 1].disabled ? buttons[buttons.length - 1] : null;
+    const last = controls[controls.length - 1];
+    const next = controls.length > 2 && last && !(last.disabled || last.getAttribute('aria-disabled') === 'true') ? last : null;
 
     return {
         title: text(h1),
@@ -113,6 +119,22 @@
             };
         }),
         next: next ? at(next) : null,
+        _pagerDebug: {
+            hasPager: !!pager,
+            controlCount: controls.length,
+            controlTags: controls.map((el) => el.tagName + ':' + text(el).substring(0, 10)),
+            parentChain: (() => {
+                const chain = [];
+                for (let el = rows[0]?.parentElement; el && el !== main; el = el.parentElement) {
+                    const sibs = [];
+                    for (let s = el.nextElementSibling; s && sibs.length < 3; s = s.nextElementSibling) {
+                        sibs.push(s.tagName + '[' + s.querySelectorAll('button,a').length + ']');
+                    }
+                    chain.push(el.tagName + '->' + sibs.join(','));
+                }
+                return chain;
+            })(),
+        },
         viewport: { width: innerWidth, height: innerHeight },
         scale: devicePixelRatio,
     };

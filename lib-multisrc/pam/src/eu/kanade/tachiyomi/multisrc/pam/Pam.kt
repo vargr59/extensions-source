@@ -134,6 +134,8 @@ abstract class Pam :
             page.infoTab?.let { return@drive touch(page, it) }
             if (page.info == null || !withChapters) return@drive if (page.info != null) Step.Done(page) else Step.Wait()
             if (page.chapterCount == 0) return@drive Step.Done(page)
+            val debug = result["_pagerDebug"]
+            if (debug != null) android.util.Log.i("Pam", "pager debug: chapters=${page.chapters.size} page=${page.page} next=${page.next != null} chapterCount=${page.chapterCount} $debug")
             val first = page.chapters.firstOrNull()?.path ?: return@drive Step.Wait()
             if (first != lastFirst && page.page > tappedFor) {
                 lastFirst = first
